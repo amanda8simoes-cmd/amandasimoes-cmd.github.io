@@ -1,0 +1,2241 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gestão de Estoque Inteligente</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#f6f7fb;--card:#fff;--text:#0f172a;--muted:#475569;--line:#e5e7eb}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial}
+    .topbar{padding:24px 20px 8px; text-align:center; font-weight:800; font-size:32px; color:var(--text)}
+    .notice{color:#b45309; font-size:13px; text-align:center; margin-top:4px}
+    .tabs{display:flex; gap:20px; padding:12px 20px; overflow:auto; border-bottom:1px solid var(--line)}
+    .tab{padding:10px 14px; border-radius:10px; background:#eef2ff; color:#3730a3; font-weight:600; white-space:nowrap}
+    .wrap{max-width:1180px; margin:24px auto; padding:0 20px}
+    h2{margin:0 0 16px; color:var(--text)}
+    .grid{display:grid; gap:20px; grid-template-columns:1fr 1fr}
+    .card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px}
+    .card h3{margin:0 0 8px; color:var(--text)}
+    .muted{color:var(--muted); font-size:14px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="topbar">Gestão de Estoque Inteligente</div>
+  <div class="notice">AVISO: Modo estático. Se não houver back-end configurado, usamos dados de exemplo.</div>
+
+  <div class="tabs">
+    <div class="tab">Dashboard & Análise</div>
+    <div class="tab">Cadastro e Visão Geral</div>
+    <div class="tab">Movimentação (Entrada/Saída)</div>
+    <div class="tab">Chat com IA</div>
+    <div class="tab">Previsão de Demanda (IA)</div>
+  </div>
+
+  <div class="wrap">
+    <h2>Dashboard & Análise de Estoque</h2>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Distribuição de Nível de Estoque</h3>
+        <p class="muted" id="distStatus">Calculando status…</p>
+        <canvas id="distChart" height="120"></canvas>
+      </div>
+
+      <div class="card">
+        <h3>Entradas vs. Saídas (Últimos 6 Meses)</h3>
+        <p class="muted" id="mvStatus">Calculando status…</p>
+        <canvas id="movChart" height="120"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- (Opcional) Firebase – cole suas chaves reais para ligar o back-end -->
+  <script>
+    // Se não for usar agora, deixe assim mesmo.
+    const firebaseConfig = {
+      apiKey: "", authDomain: "", projectId: "",
+      storageBucket: "", messagingSenderId: "", appId: ""
+    };
+  </script>
+
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+
+  <script>
+    // ======== Fallback de dados (se não há backend) ========
+    // Tenta detectar se há Firebase válido (bem simples)
+    const hasBackend = firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId;
+
+    // Dados de exemplo
+    const exemploDistribuicao = [
+      { faixa: "Baixo", qtd: 8 },
+      { faixa: "Adequado", qtd: 22 },
+      { faixa: "Alto", qtd: 6 }
+    ];
+    const meses = (() => {
+      const arr = []; const now = new Date();
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        arr.push(d.toLocaleString('pt-BR', { month: 'short' }));
+      }
+      return arr;
+    })();
+    const exemploEntradas = [120, 140, 90, 160, 130, 110];
+    const exemploSaidas   = [100, 150, 95, 120, 160, 100];
+
+    function desenharGraficos({ dist, entradas, saidas }) {
+      // Distribuição
+      document.getElementById('distStatus').textContent = " ";
+      new Chart(document.getElementById('distChart'), {
+        type: 'doughnut',
+        data: {
+          labels: dist.map(d => d.faixa),
+          datasets: [{ data: dist.map(d => d.qtd) }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+      });
+
+      // Entradas x Saídas
+      document.getElementById('mvStatus').textContent = " ";
+      new Chart(document.getElementById('movChart'), {
+        type: 'line',
+        data: {
+          labels: meses,
+          datasets: [
+            { label: 'Entradas', data: entradas, tension: 0.35 },
+            { label: 'Saídas', data: saidas, tension: 0.35 }
+          ]
+        },
+        options: {
+          responsive: true,
+          scales: { y: { beginAtZero: true } },
+          plugins: { legend: { position: 'bottom' } }
+        }
+      });
+    }
+
+    async function carregarDados() {
+      try {
+        if (!hasBackend) {
+          // Sem back-end → usa exemplo
+          desenharGraficos({
+            dist: exemploDistribuicao,
+            entradas: exemploEntradas,
+            saidas: exemploSaidas
+          });
+          return;
+        }
+
+        // Com back-end: aqui você buscaria em Firestore/REST.
+        // Exemplo (pseudo): const dados = await getFromFirestore();
+        // desenharGraficos(dados);
+      } catch (e) {
+        console.error(e);
+        document.getElementById('distStatus').textContent = "Erro ao carregar dados.";
+        document.getElementById('mvStatus').textContent = "Erro ao carregar dados.";
+      }
+    }
+    carregarDados();
+  </script>
+</body>
+</html>
+<!--
+  Sistema de Controle de Estoque e Previsão de Demanda com IA
+  Este aplicativo utiliza HTML, Tailwind CSS, JavaScript e Firebase Firestore
+  para persistência de dados de forma segura e em tempo real.
+  
+  Versão completa num único ficheiro.
+-->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controle de Estoque Inteligente</title>
+    <!-- Carrega Tailwind CSS para estilização fácil e responsiva -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Carrega a fonte Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- CSS Personalizado (anteriormente em style.css) -->
+    <style>
+        :root {
+            --primary-color: #3b82f6; /* Blue 500 */
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Gray 100 */
+        }
+        /* Estilização para a tabela e cards */
+        .card {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+            transition: transform 0.2s;
+        }
+        .card:hover {
+            transform: translateY(-2px);
+        }
+        #chart-movement {
+            height: 350px;
+            width: 100%;
+        }
+        /* Estilo do loader da IA */
+        .loader {
+            border-top-color: #3b82f6;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Estrutura HTML (anteriormente em index.html) -->
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="mb-6">
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-800 text-center">
+                Gestão de Estoque Inteligente
+            </h1>
+            <p id="auth-status" class="text-center text-sm text-gray-500 mt-1"></p>
+        </header>
+
+        <!-- Navegação por Abas -->
+        <div class="mb-6 flex space-x-2 border-b border-gray-200">
+            <button data-tab="dashboard" class="tab-button py-2 px-4 text-sm font-medium rounded-t-lg bg-white text-blue-600 border-b-2 border-blue-600 transition duration-150">
+                Dashboard & Análise
+            </button>
+            <button data-tab="cadastro" class="tab-button py-2 px-4 text-sm font-medium rounded-t-lg text-gray-600 hover:text-blue-600 transition duration-150">
+                Cadastro e Visão Geral
+            </button>
+            <button data-tab="movimentacao" class="tab-button py-2 px-4 text-sm font-medium rounded-t-lg text-gray-600 hover:text-blue-600 transition duration-150">
+                Movimentação (Entrada/Saída)
+            </button>
+            <button data-tab="chat-ia" class="tab-button py-2 px-4 text-sm font-medium rounded-t-lg text-gray-600 hover:text-blue-600 transition duration-150">
+                Chat com IA
+            </button>
+            <button data-tab="ia-previsao" class="tab-button py-2 px-4 text-sm font-medium rounded-t-lg text-gray-600 hover:text-blue-600 transition duration-150">
+                Previsão de Demanda (IA)
+            </button>
+        </div>
+
+        <!-- Conteúdo das Abas -->
+        <main class="bg-white p-4 sm:p-6 rounded-xl card">
+
+            <!-- 1. ABA: DASHBOARD & ANÁLISE -->
+            <section id="tab-dashboard" class="tab-content">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-700">Dashboard & Análise de Estoque</h2>
+                <div id="dashboard-summary" class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                    <!-- Cards de resumo injetados aqui -->
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div class="p-4 bg-gray-50 rounded-lg shadow-inner">
+                        <h3 class="text-xl font-semibold mb-4 text-gray-700 border-b pb-2">Distribuição de Nível de Estoque</h3>
+                        <div id="stock-status-chart">
+                            <p class="text-center text-gray-500">Calculando status...</p>
+                        </div>
+                    </div>
+                    <div class="p-4 bg-gray-50 rounded-lg shadow-inner">
+                        <h3 class="text-xl font-semibold mb-4 text-gray-700 border-b pb-2">Entradas vs. Saídas (Últimos 6 Meses)</h3>
+                        <div class="flex justify-center items-center h-full">
+                             <canvas id="chart-movement"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. ABA: CADASTRO E VISÃO GERAL -->
+            <section id="tab-cadastro" class="tab-content hidden">
+                <div class="mb-6 flex justify-between items-center border-b pb-4">
+                    <h2 class="text-2xl font-semibold text-gray-700">Visão Geral e Alertas</h2>
+                    <div class="flex space-x-3">
+                        <button id="btn-open-cadastro-modal" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition duration-150 shadow-md flex items-center text-sm">
+                            <svg class="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                            Novo Item
+                        </button>
+                        <button id="btn-open-location-modal" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition duration-150 shadow-md flex items-center text-sm">
+                            <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                            Novo Local
+                        </button>
+                        <button id="btn-open-supplier-modal" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-lg transition duration-150 shadow-md flex items-center text-sm">
+                            <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354l.707.707a1 1 0 001.414-1.414l-.707-.707zm-7 0l-.707.707a1 1 11-1.414-1.414l.707-.707zM18.364 5.636a1 1 0 00-1.414 1.414L18.364 5.636zM6.636 5.636a1 1 0 00-1.414 1.414L6.636 5.636zM12 21a9 9 0 110-18 9 9 0 010 18z"></path></svg>
+                            Novo Fornecedor
+                        </button> 
+                    </div>
+                </div>
+                
+                <div id="expert-system-alerts" class="mb-8 p-4 border border-gray-200 rounded-xl bg-white shadow-lg">
+                    <h3 class="text-2xl font-semibold mb-4 text-gray-700 flex items-center">
+                        <svg class="w-6 h-6 text-red-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Alertas do Sistema Especialista
+                    </h3>
+                    <div id="alerts-list" class="space-y-3">
+                        <div class="p-4 rounded-lg bg-green-100 border border-green-400 text-green-800 font-medium">
+                            <p>Status: Verificando regras...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <h2 class="text-2xl font-semibold mb-4 text-gray-700 mt-8 flex justify-between items-center">
+                    Estoque Atual
+                    <button id="export-inventory-btn" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-1 px-3 text-sm rounded-lg transition duration-150 shadow-md flex items-center">
+                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        Exportar Estoque (CSV)
+                    </button>
+                </h2>
+                <div id="estoque-lista" class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 rounded-lg shadow-sm">
+                        <thead class="bg-blue-50">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID (Usuário)</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Qtd. Atual</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Qtd. Mínima</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Unidade</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-itens" class="bg-white divide-y divide-gray-200">
+                            <tr>
+                                <td colspan="6" class="px-4 py-4 text-center text-sm text-gray-500">Carregando estoque...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div id="modal-container" class="fixed inset-0 bg-gray-900 bg-opacity-50 hidden items-center justify-center p-4 z-40">
+                    <div id="modal-content" class="bg-white p-6 rounded-lg shadow-xl w-full max-w-sm">
+                        <!-- Conteúdo do modal (será populado por JS) -->
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- 3. ABA: MOVIMENTAÇÃO DE ESTOQUE -->
+            <section id="tab-movimentacao" class="tab-content hidden">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-700">Movimentação de Estoque</h2>
+                <p class="text-gray-600">
+                    Registre aqui as entradas (compras/produção) e saídas (vendas/consumo) de materiais.
+                </p>
+                <div id="movimentacao-form-area" class="mt-6">
+                    <!-- Formulário de movimentação e histórico será inserido aqui pelo JS -->
+                </div>
+            </section>
+
+            <!-- 4. NOVA ABA: CHAT COM IA -->
+            <section id="tab-chat-ia" class="tab-content hidden">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-700">Chat Conversacional com IA</h2>
+                <div id="chat-window" class="h-96 overflow-y-auto p-4 bg-gray-50 border rounded-lg mb-4 flex flex-col space-y-4">
+                    <div class="flex justify-start">
+                        <div class="bg-gray-200 p-3 rounded-xl rounded-tl-none max-w-xs shadow-md">
+                            <p class="text-sm text-blue-800 font-semibold">Assistente IA:</p>
+                            <p class="text-gray-800">Olá! Eu sou o seu assistente de estoque. Pergunte sobre a demanda futura, itens parados ou qualquer análise baseada nos seus dados de estoque e movimentação.</p>
+                        </div>
+                    </div>
+                </div>
+                <form id="form-chat" class="flex space-x-3">
+                    <input type="text" id="chat-input" placeholder="Ex: Qual material devo reabastecer para os próximos 6 meses?" class="flex-grow rounded-lg border border-gray-300 p-3 focus:ring-blue-500 focus:border-blue-500 shadow-sm" required>
+                    <button type="submit" id="chat-send-btn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg transition duration-150 shadow-md flex items-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14m-7-7l7 7-7 7"></path></svg>
+                    </button>
+                </form>
+            </section>
+            
+            <!-- 5. ABA: PREVISÃO IA -->
+            <section id="tab-ia-previsao" class="tab-content hidden">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-700">Previsão de Demanda com IA</h2>
+                <p class="text-gray-600">
+                    O modelo Gemini irá analisar o seu histórico de saídas para sugerir o reabastecimento ideal, complementado por modelos estatísticos básicos.
+                </p>
+                <div id="ia-output" class="mt-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg hidden">
+                    <p class="font-semibold text-yellow-800">Aviso:</p>
+                    <p class="text-yellow-700">A previsão de demanda será gerada assim que tivermos dados de movimentação (Entrada/Saída) para analisar.</p>
+                </div>
+                <div id="ia-loading" class="mt-6 text-center hidden">
+                    <div class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-12 w-12 mb-4 mx-auto"></div>
+                    <p class="text-gray-600">Analisando dados e gerando previsão com IA...</p>
+                </div>
+            </section>
+
+        </main>
+    </div>
+    
+    <!-- Modal para CADASTRO DE ITEM (Novo) -->
+    <div id="cadastro-modal-container" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-lg">
+            <h3 class="text-xl font-bold mb-4 text-blue-600 border-b pb-2">Cadastrar Novo Material</h3>
+            <form id="form-cadastro" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="md:col-span-2">
+                    <label for="nome" class="block text-sm font-medium text-gray-700">Nome do Item</label>
+                    <input type="text" id="cadastro-nome" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label for="quantidadeInicial" class="block text-sm font-medium text-gray-700">Qtd. Inicial (Estoque Atual)</label>
+                    <input type="number" id="cadastro-quantidadeInicial" required min="0" value="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label for="quantidadeMinima" class="block text-sm font-medium text-gray-700">Qtd. Mínima Necessária</label>
+                    <input type="number" id="cadastro-quantidadeMinima" required min="0" value="5" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div class="md:col-span-2">
+                    <label for="unidade" class="block text-sm font-medium text-gray-700">Unidade (Ex: UN, KG, PC)</label>
+                    <input type="text" id="cadastro-unidade" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div class="md:col-span-2 flex justify-end space-x-3 mt-4">
+                    <button type="button" id="btn-cancelar-cadastro" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg transition duration-150">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition duration-150 shadow-md">
+                        Cadastrar Item
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Modal para CADASTRO DE FORNECEDOR -->
+    <div id="supplier-modal-container" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md">
+            <h3 class="text-xl font-bold mb-4 text-purple-600 border-b pb-2">Gerenciar Fornecedores</h3>
+            <form id="form-supplier" class="mb-4">
+                <label for="supplier-name" class="block text-sm font-medium text-gray-700">Nome do Novo Fornecedor</label>
+                <div class="flex space-x-2 mt-1">
+                    <input type="text" id="supplier-name" required class="block flex-grow rounded-md border-gray-300 shadow-sm p-2 border focus:ring-purple-500 focus:border-purple-500" placeholder="Ex: Papelaria Mega Ltda">
+                    <button type="submit" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-lg transition duration-150 shadow-md">
+                        Adicionar
+                    </button>
+                </div>
+            </form>
+
+            <h4 class="text-lg font-semibold mt-6 mb-2 text-gray-700">Fornecedores Cadastrados</h4>
+            <div id="supplier-list" class="max-h-40 overflow-y-auto border p-3 rounded-lg bg-gray-50 space-y-2">
+                <!-- Lista de fornecedores será injetada aqui -->
+            </div>
+            
+            <div class="flex justify-end mt-4">
+                <button type="button" id="btn-fechar-supplier" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg transition duration-150">
+                    Fechar
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal para CADASTRO DE LOCALIZAÇÃO -->
+    <div id="location-modal-container" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md">
+            <h3 class="text-xl font-bold mb-4 text-indigo-600 border-b pb-2">Gerenciar Localizações</h3>
+            <form id="form-location" class="mb-4">
+                <label for="location-name" class="block text-sm font-medium text-gray-700">Nome do Novo Local (Ex: Prateleira B2)</label>
+                <div class="flex space-x-2 mt-1">
+                    <input type="text" id="location-name" required class="block flex-grow rounded-md border-gray-300 shadow-sm p-2 border focus:ring-indigo-500 focus:border-indigo-500" placeholder="Ex: Armazém 3, Corredor F">
+                    <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition duration-150 shadow-md">
+                        Adicionar
+                    </button>
+                </div>
+            </form>
+
+            <h4 class="text-lg font-semibold mt-6 mb-2 text-gray-700">Locais Cadastrados</h4>
+            <div id="location-list" class="max-h-40 overflow-y-auto border p-3 rounded-lg bg-gray-50 space-y-2">
+                <!-- Lista de locais será injetada aqui -->
+            </div>
+            
+            <div class="flex justify-end mt-4">
+                <button type="button" id="btn-fechar-location" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg transition duration-150">
+                    Fechar
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Modal para Cadastro de Usuário (Funcionário) -->
+    <div id="user-modal-container" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md">
+            <h3 class="text-xl font-bold mb-4 text-blue-600">Registro de Usuário (Funcionário)</h3>
+            <p class="text-gray-700 mb-4">Antes de continuar, por favor, cadastre seu nome para que suas movimentações sejam rastreadas.</p>
+            <form id="form-register-user">
+                <label for="register-name" class="block text-sm font-medium text-gray-700">Seu Nome Completo</label>
+                <input type="text" id="register-name" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-3 border focus:ring-blue-500 focus:border-blue-500 mb-4">
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition duration-150 shadow-md">
+                    Registrar e Entrar
+                </button>
+            </form>
+        </div>
+    </div>
+
+    
+    <!-- Lógica JavaScript (anteriormente em app.js) -->
+    <script type="module">
+        // Importa as funções necessárias do Firebase SDK
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, query, orderBy, where, setDoc, getDoc, getDocs, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Define o nível de log para debug no console
+        setLogLevel('debug');
+
+        // --- Variáveis Globais (lidas diretamente do ambiente Canvas) ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' 
+            ? JSON.parse(__firebase_config) 
+            : { apiKey: "MOCK-API-KEY", authDomain: "mock-domain", projectId: "mock-project" };
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app;
+        let db;
+        let auth;
+        let userId = null;
+        let isAuthReady = false;
+        let userName = null;
+
+        const isMock = firebaseConfig.projectId === "mock-project"; // Flag para o modo de teste local
+
+        // Armazena todos os itens do estoque, histórico e locais em memória
+        let inventoryItems = []; 
+        let historyData = [];
+        let locationItems = []; 
+        let supplierItems = []; 
+
+        // --- Funções Auxiliares de UI (showModal, createAlertHTML, exportToCSV, etc.) ---
+
+        function showModal(title, message, isConfirm = false, onConfirm = null) {
+            const modalContainer = document.getElementById('modal-container');
+            const modalContent = document.getElementById('modal-content');
+
+            let buttonsHTML = `<button id="modal-close-btn" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg transition duration-150">Fechar</button>`;
+
+            if (isConfirm) {
+                buttonsHTML = `
+                    <button id="modal-confirm-btn" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition duration-150">Confirmar</button>
+                    <button id="modal-cancel-btn" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg transition duration-150">Cancelar</button>
+                `;
+            }
+
+            modalContent.innerHTML = `
+                <h3 class="text-xl font-bold mb-4">${title}</h3>
+                <p class="text-gray-700 mb-6">${message.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}</p>
+                <div class="flex justify-end space-x-3">
+                    ${buttonsHTML}
+                </div>
+            `;
+            
+            const closeModal = () => modalContainer.classList.add('hidden');
+
+            if (isConfirm && onConfirm) {
+                document.getElementById('modal-confirm-btn').onclick = () => {
+                    onConfirm();
+                    closeModal();
+                };
+                document.getElementById('modal-cancel-btn').onclick = closeModal;
+            } else {
+                 document.getElementById('modal-close-btn').onclick = closeModal;
+            }
+
+            modalContainer.classList.remove('hidden');
+            modalContainer.classList.add('flex');
+        }
+
+        function createAlertHTML(title, message, classes) {
+            return `
+                <div class="p-4 rounded-lg border ${classes} shadow-sm">
+                    <p class="font-bold">${title}:</p>
+                    <p class="text-sm">${message.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}</p>
+                </div>
+            `;
+        }
+
+        function exportToCSV(data, filename) {
+            if (data.length === 0) {
+                showModal("Exportação", "Não há dados para exportar.");
+                return;
+            }
+            
+            const headers = Object.keys(data[0]);
+            const csvContent = [
+                headers.join(';'), 
+                ...data.map(row => headers.map(fieldName => {
+                    let value = row[fieldName];
+                    if (typeof value === 'object' && value !== null) {
+                        value = JSON.stringify(value); 
+                    }
+                    if (value === null || typeof value === 'undefined') {
+                        value = '';
+                    }
+                    value = String(value).replace(/"/g, '""');
+                    if (value.includes(';') || value.includes('\n') || value.includes('"')) {
+                        value = `"${value}"`;
+                    }
+                    return value;
+                }).join(';'))
+            ].join('\n');
+
+            const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', filename);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showModal("Exportação", `Os dados foram exportados com sucesso para o arquivo **${filename}**.`);
+        }
+
+
+        // Função para alternar entre as abas e inicializar o dashboard se necessário
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.tab-button').forEach(el => {
+                el.classList.remove('bg-white', 'text-blue-600', 'border-blue-600');
+                el.classList.add('text-gray-600');
+            });
+
+            const activeContent = document.getElementById(`tab-${tabName}`);
+            const activeButton = document.querySelector(`.tab-button[data-tab="${tabName}"]`);
+
+            if (activeContent) activeContent.classList.remove('hidden');
+            if (activeButton) {
+                activeButton.classList.add('bg-white', 'text-blue-600', 'border-blue-600');
+                activeButton.classList.remove('text-gray-600');
+            }
+            
+            if (tabName === 'dashboard' && isAuthReady) {
+                renderDashboardUI(); 
+            }
+        }
+
+        document.querySelectorAll('.tab-button').forEach(button => {
+            button.addEventListener('click', () => {
+                switchTab(button.getAttribute('data-tab'));
+            });
+        });
+
+        // --- Paths do Firestore ---
+
+        function getInventoryCollectionPath() {
+            if (!userId) return null;
+            return `artifacts/${appId}/users/${userId}/inventory`;
+        }
+
+        function getHistoryCollectionPath() {
+            if (!userId) return null;
+            return `artifacts/${appId}/users/${userId}/history`;
+        }
+
+        function getLocationsCollectionPath() {
+            if (!userId) return null;
+            return `artifacts/${appId}/users/${userId}/locations`;
+        }
+
+        function getSuppliersCollectionPath() {
+            if (!userId) return null;
+            return `artifacts/${appId}/users/${userId}/suppliers`;
+        }
+
+
+        function getUserDataCollectionPath() {
+            return `artifacts/${appId}/public/data/users_data`;
+        }
+
+        function getUserDocPath(uid) {
+            return `${getUserDataCollectionPath()}/${uid}`;
+        }
+
+        // --- Gerenciamento de Usuário/Funcionário ---
+
+        async function checkUserRegistration(uid) {
+            const userDocRef = doc(db, getUserDocPath(uid));
+            try {
+                const userDoc = await getDoc(userDocRef);
+
+                if (userDoc.exists()) {
+                    userName = userDoc.data().name;
+                    document.getElementById('auth-status').innerHTML = `Usuário: <strong>${userName}</strong> | ID: ${uid.substring(0, 8)}...`;
+                    document.getElementById('user-modal-container').classList.add('hidden');
+                    return true;
+                } else {
+                    document.getElementById('user-modal-container').classList.remove('hidden');
+                    document.getElementById('user-modal-container').classList.add('flex');
+                    return false;
+                }
+            } catch (error) {
+                console.error("Erro ao verificar registro de usuário:", error);
+                document.getElementById('auth-status').innerHTML = `Usuário Anônimo (Erro ao carregar nome)`;
+                return false;
+            }
+        }
+
+        async function registerUser(e) {
+            e.preventDefault();
+            const nameInput = document.getElementById('register-name').value.trim();
+
+            if (nameInput.length < 3) {
+                showModal("Erro", "Por favor, insira um nome válido.");
+                return;
+            }
+
+            try {
+                const userDocRef = doc(db, getUserDocPath(userId));
+                await setDoc(userDocRef, { 
+                    name: nameInput,
+                    registeredAt: new Date().toISOString()
+                });
+                userName = nameInput;
+                document.getElementById('auth-status').innerHTML = `Usuário: <strong>${userName}</strong> | ID: ${userId.substring(0, 8)}...`;
+                document.getElementById('user-modal-container').classList.add('hidden');
+                
+                isAuthReady = true;
+                setupFirestoreListeners();
+                renderMovimentacaoUI(); 
+                switchTab('dashboard'); 
+            } catch (error) {
+                console.error("Erro ao registrar usuário:", error);
+                showModal("Erro de Registro", "Não foi possível salvar seu nome. Tente novamente.");
+            }
+        }
+
+        document.getElementById('form-register-user').addEventListener('submit', registerUser);
+
+        // --- Inicialização do Firebase e Auth ---
+
+        try {
+            app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            
+            const authenticate = async () => {
+                if (initialAuthToken && !isMock) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            };
+
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                    const isRegistered = await checkUserRegistration(userId);
+                    
+                    if (isRegistered) {
+                        isAuthReady = true;
+                        setupFirestoreListeners();
+                        renderMovimentacaoUI();
+                        document.getElementById('ia-output').classList.remove('hidden');
+                        switchTab('dashboard'); 
+                    }
+                } else {
+                    await authenticate();
+                }
+            });
+
+            if (isMock) {
+                document.getElementById('auth-status').innerHTML = `<strong class="text-red-500">AVISO:</strong> Modo de Teste Local. A persistência de dados pode falhar se não estiver no ambiente Canvas.`;
+            }
+
+        } catch (error) {
+            console.error("Erro ao inicializar Firebase:", error);
+            document.getElementById('auth-status').textContent = `ERRO FATAL DE INICIALIZAÇÃO: ${error.message}`;
+        }
+
+        // --- GERAÇÃO DE DADOS DE AMOSTRA (Itens, Movimentação e Fornecedores) ---
+
+        function generateSampleData() {
+            const items = [];
+            const baseItems = [
+                { name: "Caneta Esferográfica", units: ["Azul", "Preta", "Vermelha", "Verde"], unit: "UN" },
+                { name: "Lápis Preto HB", units: ["Faber-Castell", "BIC", "Leo&Leo", "Staedtler"], unit: "UN" },
+                { name: "Borracha Branca", units: ["Pequena", "Média", "Grande", "Técnica"], unit: "UN" },
+                { name: "Caderno Univ. 1 Matéria", units: ["Capa Dura", "Capa Mole", "Espiral", "Wire-o"], unit: "UN" },
+                { name: "Caderno Univ. 10 Matérias", units: ["Tilibra", "Jandaia", "São Domingos"], unit: "UN" },
+                { name: "Papel Sulfite A4", units: ["Branco 75g", "Colorido 75g", "Reciclado 90g"], unit: "PCT" },
+                { name: "Post-it", units: ["Amarelo 76x76", "Colorido 38x50", "Super Adesivo"], unit: "BLOCO" },
+                { name: "Régua Acrílica 30cm", units: ["Transparente", "Fumê", "Inquebrável"], unit: "UN" },
+                { name: "Marca Texto", units: ["Amarelo", "Rosa", "Laranja", "Verde", "Azul Pastel"], unit: "UN" },
+                { name: "Tinta Guache 6 Cores", units: ["Acrilex", "Faber", "Grande"], unit: "CX" },
+                { name: "Tesoura Escolar", units: ["Sem Ponta", "Com Ponta", "12cm"], unit: "UN" },
+                { name: "Cola Bastão 10g", units: ["Pritt", "Acrilex", "Grande"], unit: "UN" },
+                { name: "Fita Adesiva", units: ["Pequena", "Grande", "Dupla Face"], unit: "UN" },
+                { name: "Clips Metálico", units: ["Pequeno", "Grande", "Colorido"], unit: "CX" },
+                { name: "Furador de Papel", units: ["2 Furos", "1 Furo", "Pesado"], unit: "UN" },
+                { name: "Pasta Catálogo", units: ["Preta", "Transparente", "Azul"], unit: "UN" },
+                { name: "Calculadora", units: ["Científica", "Simples"], unit: "UN" },
+                { name: "Agenda 2026", units: ["Diária", "Semanal", "Executiva"], unit: "UN" },
+                { name: "Grampeador", units: ["Pequeno", "Média", "Grande"], unit: "UN" },
+                { name: "Corretivo", units: ["Líquido", "Fita"], unit: "UN" },
+                { name: "Caneta Hidrográfica", units: ["12 Cores", "24 Cores", "36 Cores"], unit: "CX" },
+                { name: "Bloco de Notas", units: ["Pautado A5", "Liso A6", "Quadriculado"], unit: "BLOCO" },
+                { name: "Etiquetas Adesivas", units: ["Redonda P", "Retangular G", "Branca"], unit: "PCT" },
+                { name: "Mochila Escolar", units: ["Pequena", "Média", "Grande"], unit: "UN" },
+                { name: "Estojo Escolar", units: ["Poliéster", "Acrílico", "Duplo"], unit: "UN" },
+            ];
+
+            let count = 0;
+            const baseMin = 5;
+            const baseMax = 50;
+
+            for (let i = 0; i < baseItems.length && count < 200; i++) {
+                const base = baseItems[i];
+                for (const unit of base.units) {
+                    const nome = `${base.name} - ${unit}`;
+                    const quantidadeMinima = Math.floor(Math.random() * (baseMax - baseMin)) + baseMin;
+                    const quantidade = Math.floor(Math.random() * 400) + quantidadeMinima * 2; 
+                    
+                    items.push({
+                        nome: nome,
+                        quantidade: quantidade,
+                        quantidadeMinima: quantidadeMinima,
+                        unidade: base.unit,
+                        createdAt: new Date().toISOString(),
+                        userId: 'sample_data_user' 
+                    });
+                    count++;
+
+                    if ((base.unit === "PCT" || base.unit === "UN") && count < 180) {
+                        for (let j = 0; j < 3; j++) {
+                             if (count >= 200) break;
+                             items.push({
+                                nome: `${base.name} - ${unit} (Variante ${j+1})`,
+                                quantidade: Math.floor(Math.random() * 250) + quantidadeMinima,
+                                quantidadeMinima: Math.floor(Math.random() * (baseMax/2)) + baseMin,
+                                unidade: base.unit,
+                                createdAt: new Date().toISOString(),
+                                userId: 'sample_data_user' 
+                            });
+                            count++;
+                        }
+                    }
+                    if (count >= 200) break;
+                }
+            }
+            return items;
+        }
+
+        function generateSampleMovement(inventory) {
+            const movements = [];
+            const startDate = new Date();
+            startDate.setMonth(startDate.getMonth() - 6); 
+            const sampleLocations = ["Prateleira A1", "Prateleira B2", "Armazém Principal", "Ponto de Venda"];
+            const sampleSuppliers = ["Papelaria Brasil S.A.", "Tudo Escolar Importadora", "Distribuidora Master", "Fornecedor Local"];
+            
+            for (let i = 0; i < 200; i++) {
+                const randomItem = inventory[Math.floor(Math.random() * inventory.length)];
+                if (!randomItem) continue;
+
+                const tipo = Math.random() < 0.7 ? 'saida' : 'entrada';
+                const quantidade = Math.floor(Math.random() * 50) + 1; 
+                const location = sampleLocations[Math.floor(Math.random() * sampleLocations.length)];
+                
+                const dateOffset = Math.floor(Math.random() * (new Date() - startDate));
+                const timestamp = new Date(startDate.getTime() + dateOffset).toISOString();
+                
+                let motivo;
+                let supplier = 'N/A'; 
+                
+                if (tipo === 'entrada') {
+                    motivo = "Recebimento de fornecedor (Estoque Inicial)";
+                    supplier = sampleSuppliers[Math.floor(Math.random() * sampleSuppliers.length)]; 
+                } else {
+                    motivo = "Venda para cliente / Consumo Interno";
+                }
+
+                movements.push({
+                    itemId: randomItem.id,
+                    tipo: tipo,
+                    quantidade: quantidade,
+                    motivo: motivo,
+                    location: location,
+                    supplier: supplier, 
+                    timestamp: timestamp,
+                    userId: 'sample_data_user',
+                    userName: 'Dados Iniciais'
+                });
+            }
+            return movements;
+        }
+
+        async function seedDatabaseIfEmpty(inventoryPath, historyPath) {
+            try {
+                const inventoryRef = collection(db, inventoryPath);
+                const historyRef = collection(db, historyPath);
+                const locationsRef = collection(db, getLocationsCollectionPath());
+                const suppliersRef = collection(db, getSuppliersCollectionPath()); 
+                
+                const snapshotInventory = await getDocs(query(inventoryRef, limit(1))); 
+                if (snapshotInventory.empty) {
+                    console.log("Inventário vazio. Populando com dados de papelaria...");
+                    const sampleItems = generateSampleData();
+                    const itemPromises = sampleItems.map(item => addDoc(inventoryRef, item));
+                    await Promise.all(itemPromises);
+                    console.log(`Sucesso! ${sampleItems.length} itens de papelaria adicionados.`);
+                    showModal("Sucesso na População", `O estoque foi populado com **${sampleItems.length}** itens de papelaria de amostra!`);
+                } else {
+                    console.log("Inventário já contém dados. População de amostra ignorada.");
+                }
+
+                const freshInventorySnapshot = await getDocs(inventoryRef);
+                inventoryItems = freshInventorySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                const snapshotLocations = await getDocs(query(locationsRef, limit(1))); 
+                if (snapshotLocations.empty) {
+                     const defaultLocations = ["Prateleira A1", "Prateleira B2", "Armazém Principal", "Ponto de Venda"];
+                     const locationPromises = defaultLocations.map(name => addDoc(locationsRef, { name: name, createdAt: new Date().toISOString() }));
+                     await Promise.all(locationPromises);
+                     console.log(`Sucesso! ${defaultLocations.length} locais de amostra adicionados.`);
+                }
+                
+                const snapshotSuppliers = await getDocs(query(suppliersRef, limit(1))); 
+                if (snapshotSuppliers.empty) {
+                     const defaultSuppliers = ["Papelaria Brasil S.A.", "Tudo Escolar Importadora", "Distribuidora Master", "Fornecedor Local"];
+                     const supplierPromises = defaultSuppliers.map(name => addDoc(suppliersRef, { name: name, createdAt: new Date().toISOString() }));
+                     await Promise.all(supplierPromises);
+                     console.log(`Sucesso! ${defaultSuppliers.length} fornecedores de amostra adicionados.`);
+                }
+
+                if (inventoryItems.length > 0) {
+                    const snapshotHistory = await getDocs(query(historyRef, limit(1))); 
+                    if (snapshotHistory.empty) {
+                        console.log("Histórico vazio. Populando com dados de movimentação...");
+                        const sampleMovements = generateSampleMovement(inventoryItems);
+                        const historyPromises = sampleMovements.map(mov => addDoc(historyRef, mov));
+                        await Promise.all(historyPromises);
+                        console.log(`Sucesso! ${sampleMovements.length} movimentos de amostra adicionados.`);
+                    } else {
+                         console.log("Histórico já contém dados. População de amostra ignorada.");
+                    }
+                }
+
+            } catch (error) {
+                console.error("Erro ao popular o banco de dados:", error);
+            }
+        }
+
+        // --- FUNÇÕES DE CADASTRO DE LOCALIZAÇÃO ---
+
+        function renderLocationList() {
+            const listDiv = document.getElementById('location-list');
+            if (!listDiv) return;
+            listDiv.innerHTML = '';
+            
+            if (locationItems.length === 0) {
+                listDiv.innerHTML = `<p class="text-sm text-gray-500">Nenhum local cadastrado. Adicione prateleiras ou áreas.</p>`;
+                return;
+            }
+
+            locationItems.forEach(loc => {
+                const div = document.createElement('div');
+                div.className = "flex justify-between items-center bg-white p-2 rounded-md shadow-sm border border-gray-200";
+                div.innerHTML = `
+                    <span class="text-gray-800 text-sm">${loc.name}</span>
+                    <button data-id="${loc.id}" class="text-red-500 hover:text-red-700 text-xs font-semibold location-delete-btn">Excluir</button>
+                `;
+                listDiv.appendChild(div);
+            });
+
+            document.querySelectorAll('.location-delete-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => deleteLocation(e.target.dataset.id));
+            });
+        }
+
+        function deleteLocation(id) {
+             showModal(
+                "Confirmar Exclusão de Local", 
+                `Você tem certeza que deseja excluir esta localização? Isso não afetará o histórico já registrado.`, 
+                true, 
+                async () => {
+                    try {
+                        const locationRef = doc(db, getLocationsCollectionPath(), id);
+                        await deleteDoc(locationRef);
+                        showModal("Sucesso", "Localização excluída.");
+                    } catch (error) {
+                        console.error("Erro ao excluir local:", error);
+                        showModal("Erro", "Não foi possível excluir a localização.");
+                    }
+                }
+            );
+        }
+
+        async function handleLocationSubmit(e) {
+            e.preventDefault();
+            if (!isAuthReady) return showModal("Aguarde", "Aguardando autenticação...");
+            
+            const name = document.getElementById('location-name').value.trim();
+
+            if (name === "") return showModal("Erro", "O nome da localização não pode estar vazio.");
+            
+            try {
+                const locationsRef = collection(db, getLocationsCollectionPath());
+                await addDoc(locationsRef, {
+                    name: name,
+                    createdAt: new Date().toISOString(),
+                    userId: userId
+                });
+                
+                document.getElementById('location-name').value = '';
+                showModal("Sucesso", `Localização **${name}** cadastrada!`);
+            } catch (error) {
+                console.error("Erro ao cadastrar local:", error);
+                showModal("Erro", "Não foi possível cadastrar a localização.");
+            }
+        }
+
+        document.getElementById('form-location').addEventListener('submit', handleLocationSubmit);
+
+        document.getElementById('btn-open-location-modal').addEventListener('click', () => {
+            document.getElementById('location-modal-container').classList.remove('hidden');
+            document.getElementById('location-modal-container').classList.add('flex');
+        });
+
+        document.getElementById('btn-fechar-location').addEventListener('click', () => {
+            document.getElementById('location-modal-container').classList.add('hidden');
+        });
+
+
+        // --- FUNÇÕES DE CADASTRO DE FORNECEDOR ---
+
+        function renderSupplierList() {
+            const listDiv = document.getElementById('supplier-list');
+            if (!listDiv) return;
+            listDiv.innerHTML = '';
+            
+            if (supplierItems.length === 0) {
+                listDiv.innerHTML = `<p class="text-sm text-gray-500">Nenhum fornecedor cadastrado. Adicione seus fornecedores.</p>`;
+                return;
+            }
+
+            supplierItems.forEach(sup => {
+                const div = document.createElement('div');
+                div.className = "flex justify-between items-center bg-white p-2 rounded-md shadow-sm border border-gray-200";
+                div.innerHTML = `
+                    <span class="text-gray-800 text-sm">${sup.name}</span>
+                    <button data-id="${sup.id}" class="text-red-500 hover:text-red-700 text-xs font-semibold supplier-delete-btn">Excluir</button>
+                `;
+                listDiv.appendChild(div);
+            });
+
+            document.querySelectorAll('.supplier-delete-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => deleteSupplier(e.target.dataset.id));
+            });
+        }
+
+        function deleteSupplier(id) {
+             showModal(
+                "Confirmar Exclusão de Fornecedor", 
+                `Você tem certeza que deseja excluir este fornecedor?`, 
+                true, 
+                async () => {
+                    try {
+                        const supplierRef = doc(db, getSuppliersCollectionPath(), id);
+                        await deleteDoc(supplierRef);
+                        showModal("Sucesso", "Fornecedor excluído.");
+                    } catch (error) {
+                        console.error("Erro ao excluir fornecedor:", error);
+                        showModal("Erro", "Não foi possível excluir o fornecedor.");
+                    }
+                }
+            );
+        }
+
+        async function handleSupplierSubmit(e) {
+            e.preventDefault();
+            if (!isAuthReady) return showModal("Aguarde", "Aguardando autenticação...");
+            
+            const name = document.getElementById('supplier-name').value.trim();
+
+            if (name === "") return showModal("Erro", "O nome do fornecedor não pode estar vazio.");
+            
+            try {
+                const suppliersRef = collection(db, getSuppliersCollectionPath());
+                await addDoc(suppliersRef, {
+                    name: name,
+                    createdAt: new Date().toISOString(),
+                    userId: userId
+                });
+                
+                document.getElementById('supplier-name').value = '';
+                showModal("Sucesso", `Fornecedor **${name}** cadastrado!`);
+            } catch (error) {
+                console.error("Erro ao cadastrar fornecedor:", error);
+                showModal("Erro", "Não foi possível cadastrar o fornecedor.");
+            }
+        }
+
+        document.getElementById('form-supplier').addEventListener('submit', handleSupplierSubmit);
+
+        document.getElementById('btn-open-supplier-modal').addEventListener('click', () => {
+            document.getElementById('supplier-modal-container').classList.remove('hidden');
+            document.getElementById('supplier-modal-container').classList.add('flex');
+        });
+
+        document.getElementById('btn-fechar-supplier').addEventListener('click', () => {
+            document.getElementById('supplier-modal-container').classList.add('hidden');
+        });
+
+        
+        function setupFirestoreListeners() {
+            const inventoryPath = getInventoryCollectionPath();
+            const historyPath = getHistoryCollectionPath();
+            const locationsPath = getLocationsCollectionPath(); 
+            const suppliersPath = getSuppliersCollectionPath(); 
+
+            if (!inventoryPath || !historyPath || !locationsPath || !suppliersPath) return;
+            
+            seedDatabaseIfEmpty(inventoryPath, historyPath);
+
+            // 1. Listener para Inventário
+            const inventoryQuery = collection(db, inventoryPath);
+            onSnapshot(inventoryQuery, (snapshot) => {
+                inventoryItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderInventoryTable(inventoryItems);
+                if (isAuthReady) runExpertSystemChecks();
+            }, (error) => {
+                console.error("Erro ao ouvir estoque:", error);
+            });
+
+            // 2. Listener para Histórico
+            const historyQuery = collection(db, historyPath);
+            onSnapshot(historyQuery, (snapshot) => {
+                historyData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                historyData.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+                
+                renderMovimentacaoUI();
+                if (isAuthReady) runExpertSystemChecks();
+                if (document.querySelector('.tab-button[data-tab="dashboard"]').classList.contains('bg-white')) {
+                    renderDashboardUI();
+                }
+            }, (error) => {
+                console.error("Erro ao ouvir histórico:", error);
+            });
+            
+            // 3. Listener para Locais
+            const locationsQuery = collection(db, locationsPath);
+            onSnapshot(locationsQuery, (snapshot) => {
+                locationItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderLocationList(); 
+                renderMovimentacaoUI(); 
+            }, (error) => {
+                console.error("Erro ao ouvir locais:", error);
+            });
+            
+            // 4. NOVO: Listener para Fornecedores
+            const suppliersQuery = collection(db, suppliersPath);
+            onSnapshot(suppliersQuery, (snapshot) => {
+                supplierItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderSupplierList(); 
+                renderMovimentacaoUI(); 
+            }, (error) => {
+                console.error("Erro ao ouvir fornecedores:", error);
+            });
+
+
+            // Listeners para Exportação CSV
+            document.getElementById('export-inventory-btn').addEventListener('click', () => {
+                const dataToExport = inventoryItems.map(item => ({
+                    id: item.id,
+                    nome: item.nome,
+                    quantidade_atual: item.quantidade,
+                    quantidade_minima: item.quantidadeMinima,
+                    unidade: item.unidade,
+                    data_cadastro: item.createdAt,
+                    user_id_cadastro: item.userId
+                }));
+                exportToCSV(dataToExport, `estoque_atual_${new Date().toISOString().slice(0, 10)}.csv`);
+            });
+            
+            // Listener para Abrir o Modal de Cadastro
+            document.getElementById('btn-open-cadastro-modal').addEventListener('click', () => {
+                document.getElementById('cadastro-modal-container').classList.remove('hidden');
+                document.getElementById('cadastro-modal-container').classList.add('flex');
+                document.getElementById('form-cadastro').reset(); 
+            });
+            
+            // Listener para o formulário de chat
+            document.getElementById('form-chat').addEventListener('submit', handleChatSubmit);
+        }
+
+        // --- CRUD: Cadastro de Novo Item (Atualizado para o Modal) ---
+
+        document.getElementById('form-cadastro').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!isAuthReady) return showModal("Aguarde", "Aguardando autenticação...");
+            
+            const nome = document.getElementById('cadastro-nome').value.trim();
+            const quantidade = parseInt(document.getElementById('cadastro-quantidadeInicial').value, 10);
+            const quantidadeMinima = parseInt(document.getElementById('cadastro-quantidadeMinima').value, 10);
+            const unidade = document.getElementById('cadastro-unidade').value.trim();
+
+            if (nome === "" || unidade === "" || isNaN(quantidade) || quantidade < 0 || isNaN(quantidadeMinima) || quantidadeMinima < 0) {
+                 showModal("Erro de Cadastro", "Por favor, preencha todos os campos corretamente.");
+                 return;
+            }
+
+            try {
+                const inventoryRef = collection(db, getInventoryCollectionPath());
+                const existingItem = inventoryItems.find(item => item.nome.toLowerCase() === nome.toLowerCase());
+                
+                if (existingItem) {
+                    showModal("Item Existente", `O item "${nome}" já está cadastrado.`);
+                    return;
+                }
+
+                await addDoc(inventoryRef, {
+                    nome: nome,
+                    quantidade: quantidade,
+                    quantidadeMinima: quantidadeMinima,
+                    unidade: unidade,
+                    createdAt: new Date().toISOString(),
+                    userId: userId
+                });
+
+                document.getElementById('cadastro-modal-container').classList.add('hidden');
+                showModal("Sucesso", `Material "${nome}" cadastrado com sucesso!`);
+                document.getElementById('form-cadastro').reset();
+            } catch (error) {
+                console.error("Erro ao cadastrar material:", error);
+                showModal("Erro no Banco de Dados", "Não foi possível cadastrar o material. Tente novamente.");
+            }
+        });
+
+        document.getElementById('btn-cancelar-cadastro').addEventListener('click', () => {
+            document.getElementById('cadastro-modal-container').classList.add('hidden');
+        });
+
+
+        function deleteInventoryItem(id) {
+            if (!isAuthReady) return showModal("Aguarde", "Aguardando autenticação...");
+            try {
+                const itemRef = doc(db, getInventoryCollectionPath(), id);
+                deleteDoc(itemRef);
+                showModal("Sucesso", "Item excluído do estoque.");
+            } catch (error) {
+                console.error("Erro ao excluir item:", error);
+                showModal("Erro", "Não foi possível excluir o item.");
+            }
+        }
+
+        // --- Lógica de Edição de Item ---
+
+        function showEditModal(item) {
+            const modalContainer = document.getElementById('modal-container');
+            const modalContent = document.getElementById('modal-content');
+
+            modalContent.innerHTML = `
+                <h3 class="text-xl font-bold mb-4 text-blue-600">Editar Material: ${item.nome}</h3>
+                <form id="form-edit-item">
+                    <input type="hidden" id="edit-id" value="${item.id}">
+                    
+                    <div class="mb-4">
+                        <label for="edit-nome" class="block text-sm font-medium text-gray-700">Nome do Item</label>
+                        <input type="text" id="edit-nome" value="${item.nome}" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border">
+                    </div>
+                    <div class="mb-4">
+                        <label for="edit-quantidade" class="block text-sm font-medium text-gray-700">Qtd. Atual (Ajuste Manual)</label>
+                        <input type="number" id="edit-quantidade" value="${item.quantidade}" required min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border">
+                    </div>
+                    <div class="mb-4">
+                        <label for="edit-minima" class="block text-sm font-medium text-gray-700">Qtd. Mínima Necessária</label>
+                        <input type="number" id="edit-minima" value="${item.quantidadeMinima}" required min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border">
+                    </div>
+                    <div class="mb-6">
+                        <label for="edit-unidade" class="block text-sm font-medium text-gray-700">Unidade</label>
+                        <input type="text" id="edit-unidade" value="${item.unidade}" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border">
+                    </div>
+
+                    <div class="flex justify-end space-x-3">
+                        <button type="button" id="edit-cancel-btn" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg transition duration-150">Cancelar</button>
+                        <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition duration-150">Salvar Alterações</button>
+                    </div>
+                </form>
+            `;
+
+            document.getElementById('form-edit-item').addEventListener('submit', handleEditSubmit);
+            document.getElementById('edit-cancel-btn').addEventListener('click', () => {
+                 document.getElementById('modal-container').classList.add('hidden');
+            });
+
+            modalContainer.classList.remove('hidden');
+            modalContainer.classList.add('flex');
+        }
+
+        async function handleEditSubmit(e) {
+            e.preventDefault();
+            if (!isAuthReady) return showModal("Aguarde", "Aguardando autenticação...");
+
+            const id = document.getElementById('edit-id').value;
+            const nome = document.getElementById('edit-nome').value.trim();
+            const quantidade = parseInt(document.getElementById('edit-quantidade').value, 10);
+            const quantidadeMinima = parseInt(document.getElementById('edit-minima').value, 10);
+            const unidade = document.getElementById('edit-unidade').value.trim();
+
+            if (nome === "" || unidade === "" || isNaN(quantidade) || quantidade < 0 || isNaN(quantidadeMinima) || quantidadeMinima < 0) {
+                showModal("Erro de Edição", "Por favor, preencha todos os campos corretamente.");
+                return;
+            }
+
+            try {
+                const itemRef = doc(db, getInventoryCollectionPath(), id);
+                await updateDoc(itemRef, {
+                    nome: nome,
+                    quantidade: quantidade, 
+                    quantidadeMinima: quantidadeMinima,
+                    unidade: unidade
+                });
+                document.getElementById('modal-container').classList.add('hidden');
+                showModal("Sucesso", `Material "${nome}" atualizado com sucesso!`);
+            } catch (error) {
+                console.error("Erro ao editar material:", error);
+                showModal("Erro no Banco de Dados", "Não foi possível salvar as alterações.");
+            }
+        }
+
+
+        // --- Renderização do Estoque ---
+
+        function renderInventoryTable(items) {
+            const tbody = document.getElementById('tabela-itens');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            if (items.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-4 text-center text-sm text-gray-500">Nenhum item cadastrado ainda.</td></tr>`;
+                return;
+            }
+
+            items.forEach(item => {
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-gray-50';
+
+                let quantityColor = 'text-gray-600';
+                if (item.quantidade < item.quantidadeMinima) {
+                    quantityColor = 'text-red-600 font-bold';
+                }
+                
+                const shortUserId = item.userId ? item.userId.substring(0, 8) + '...' : 'N/A';
+                
+                row.innerHTML = `
+                    <td class="px-4 py-3 whitespace-nowrap text-xs text-gray-500">${shortUserId}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">${item.nome}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-right text-sm ${quantityColor}">${item.quantidade}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-right text-sm text-gray-500">${item.quantidadeMinima}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">${item.unidade}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-right text-sm font-medium flex justify-end space-x-2">
+                        <button data-id="${item.id}" class="text-blue-600 hover:text-blue-900 font-semibold action-edit">Editar</button>
+                        <button data-id="${item.id}" class="text-red-600 hover:text-red-900 font-semibold action-delete">Excluir</button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+            
+            document.querySelectorAll('.action-edit').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const id = e.target.getAttribute('data-id');
+                    const item = inventoryItems.find(i => i.id === id);
+                    if (item) {
+                        showEditModal(item);
+                    }
+                });
+            });
+
+            document.querySelectorAll('.action-delete').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const id = e.target.getAttribute('data-id');
+                    const item = inventoryItems.find(i => i.id === id);
+                    if (item) {
+                        showModal(
+                            "Confirmar Exclusão", 
+                            `Você tem certeza que deseja excluir o item "${item.nome}"?`, 
+                            true, 
+                            () => deleteInventoryItem(id)
+                        );
+                    }
+                });
+            });
+
+            renderMovimentacaoUI();
+        }
+
+        // --- SISTEMA ESPECIALISTA ---
+        function runExpertSystemChecks() {
+            const alertsList = document.getElementById('alerts-list');
+            if (!alertsList) return;
+            alertsList.innerHTML = ''; 
+            let hasAlerts = false;
+
+            // RULE 1: Estoque Baixo
+            inventoryItems.forEach(item => {
+                if (item.quantidade < item.quantidadeMinima) {
+                    alertsList.innerHTML += createAlertHTML('Estoque Baixo', 
+                        `O item **${item.nome}** está com apenas ${item.quantidade} ${item.unidade}, abaixo do mínimo necessário (${item.quantidadeMinima}). **REABASTECIMENTO NECESSÁRIO!**`, 
+                        'bg-red-100 border-red-400 text-red-800');
+                    hasAlerts = true;
+                }
+            });
+
+            const latestMovementMap = {};
+            historyData.forEach(mov => {
+                if (!latestMovementMap[mov.itemId] || new Date(mov.timestamp) > new Date(latestMovementMap[mov.itemId].timestamp)) {
+                    latestMovementMap[mov.itemId] = mov;
+                }
+            });
+
+            // RULE 2: Material Parado
+            const today = new Date();
+            const daysThreshold = 30;
+            
+            inventoryItems.forEach(item => {
+                const latestMov = latestMovementMap[item.id];
+                let daysSinceLastMov = Infinity;
+                
+                if (latestMov) {
+                    const lastMovDate = new Date(latestMov.timestamp);
+                    const diffTime = today - lastMovDate;
+                    daysSinceLastMov = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+                } else {
+                    const creationDate = new Date(item.createdAt);
+                    const diffTime = today - creationDate;
+                    daysSinceLastMov = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+                }
+
+                if (daysSinceLastMov >= daysThreshold) {
+                    alertsList.innerHTML += createAlertHTML('Material Parado', 
+                        `O item **${item.nome}** não registra movimentação (entrada/saída) há **${daysSinceLastMov} dias**. Considere promovê-lo, vendê-lo ou descartá-lo.`, 
+                        'bg-yellow-100 border-yellow-400 text-yellow-800');
+                    hasAlerts = true;
+                }
+            });
+            
+            // RULE 3: Consumo Alto
+            const sevenDaysAgo = new Date(today);
+            sevenDaysAgo.setDate(today.getDate() - 7);
+            const consumptionSummary = {};
+            const highConsumptionThreshold = 10; 
+
+            historyData.forEach(mov => {
+                if (mov.tipo === 'saida' && new Date(mov.timestamp) >= sevenDaysAgo) {
+                    consumptionSummary[mov.itemId] = (consumptionSummary[mov.itemId] || 0) + mov.quantidade;
+                }
+            });
+            
+            inventoryItems.forEach(item => {
+                const consumed = consumptionSummary[item.id] || 0;
+                
+                if (consumed > highConsumptionThreshold) {
+                    alertsList.innerHTML += createAlertHTML('Alta Velocidade de Consumo', 
+                        `O item **${item.nome}** teve um consumo de **${consumed} ${item.unidade}** nos últimos 7 dias. O estoque atual (${item.quantidade}) pode cair rapidamente.`, 
+                        'bg-indigo-100 border-indigo-400 text-indigo-800');
+                    hasAlerts = true;
+                }
+            });
+
+
+            if (!hasAlerts) {
+                alertsList.innerHTML = `
+                    <div class="p-4 rounded-lg bg-green-100 border border-green-400 text-green-800 font-medium">
+                        <p>Status: Nenhum alerta crítico detectado. Seu estoque está sob controle!</p>
+                    </div>
+                `;
+            }
+        }
+        
+        // --- Renderização do Formulário de Movimentação ---
+        function renderMovimentacaoUI() {
+            const container = document.getElementById('movimentacao-form-area');
+            if (!container) return;
+            
+            if (!userName) {
+                container.innerHTML = `
+                    <div class="p-4 bg-red-100 text-red-800 rounded-lg">
+                        <p>Por favor, registre seu nome na janela de "Registro de Usuário" para registrar movimentações.</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            if (inventoryItems.length === 0) {
+                container.innerHTML = `
+                    <div class="p-4 bg-yellow-100 text-yellow-800 rounded-lg">
+                        <p>Por favor, cadastre um ou mais materiais na aba "Cadastro e Visão Geral" para começar a movimentar o estoque.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const locationOptions = locationItems.map(loc => `<option value="${loc.name}">${loc.name}</option>`).join('');
+            const supplierOptions = supplierItems.map(sup => `<option value="${sup.name}">${sup.name}</option>`).join(''); 
+            
+            let locationInputHTML;
+            if (locationItems.length > 0) {
+                 locationInputHTML = `
+                    <label for="localMov" class="block text-sm font-medium text-gray-700">Local da Movimentação (Seleção)</label>
+                    <select id="localMov" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500">
+                        <option value="">-- Selecione um Local --</option>
+                        ${locationOptions}
+                    </select>
+                `;
+            } else {
+                locationInputHTML = `
+                    <label class="block text-sm font-medium text-red-700">Localização (Nenhum Local Cadastrado)</label>
+                    <p class="text-sm text-red-600 mt-1">Por favor, cadastre um local na aba "Cadastro e Visão Geral" para selecionar aqui.</p>
+                    <input type="hidden" id="localMov" value="">
+                `;
+            }
+            
+            let supplierInputHTML; 
+            if (supplierItems.length > 0) {
+                 supplierInputHTML = `
+                    <label for="supplierMov" class="block text-sm font-medium text-gray-700">Fornecedor (Entrada)</label>
+                    <select id="supplierMov" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500">
+                        <option value="">-- Selecione o Fornecedor (Obrigatório p/ Entrada) --</option>
+                        ${supplierOptions}
+                    </select>
+                `;
+            } else {
+                supplierInputHTML = `
+                    <label class="block text-sm font-medium text-red-700">Fornecedor (Nenhum Cadastrado)</label>
+                    <p class="text-sm text-red-600 mt-1">Cadastre um fornecedor na aba "Cadastro e Visão Geral" para registrar entradas.</p>
+                    <input type="hidden" id="supplierMov" value="">
+                `;
+            }
+
+
+            container.innerHTML = `
+                <form id="form-movimentacao" class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8 p-4 border border-blue-200 rounded-lg bg-blue-50">
+                    <div class="md:col-span-4 p-2 bg-blue-100 rounded-md">
+                        <p class="text-sm font-medium text-blue-800">Registrando como: <strong>${userName}</strong></p>
+                    </div>
+                    
+                    <div class="md:col-span-2">
+                        <label for="itemMov" class="block text-sm font-medium text-gray-700">Selecione o Item</label>
+                        <select id="itemMov" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500">
+                            <option value="">-- Selecione um Item --</option>
+                            ${inventoryItems.map(item => `<option value="${item.id}">${item.nome} (Qtd: ${item.quantidade})</option>`).join('')}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="tipoMov" class="block text-sm font-medium text-gray-700">Tipo de Movimentação</label>
+                        <select id="tipoMov" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500">
+                            <option value="entrada">Entrada</option>
+                            <option value="saida">Saída</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="quantidadeMov" class="block text-sm font-medium text-gray-700">Quantidade</label>
+                        <input type="number" id="quantidadeMov" required min="1" value="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    
+                    <div class="md:col-span-2">
+                       ${locationInputHTML}
+                    </div>
+                    
+                    <div class="md:col-span-2" id="supplier-select-container">
+                       ${supplierInputHTML}
+                    </div>
+
+
+                    <div class="md:col-span-4">
+                        <label for="motivoMov" class="block text-sm font-medium text-gray-700">Motivo/Observação</label>
+                        <input type="text" id="motivoMov" placeholder="Ex: Recebimento de fornecedor, Venda para cliente X" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div class="md:col-span-4 flex justify-end">
+                        <button type="submit" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg transition duration-150 shadow-md">
+                            Registrar Movimentação
+                        </button>
+                    </div>
+                </form>
+
+                <h3 class="text-xl font-semibold mb-4 text-gray-700 mt-6 flex justify-between items-center">
+                    Histórico de Movimentações
+                    <button id="export-history-btn-mov" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-1 px-3 text-sm rounded-lg transition duration-150 shadow-md flex items-center">
+                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        Exportar Histórico (CSV)
+                    </button>
+                </h3>
+                <div id="historico-lista" class="overflow-x-auto">
+                    ${renderHistoryTable(historyData)}
+                </div>
+            `;
+            
+            document.getElementById('form-movimentacao').addEventListener('submit', handleMovimentacao);
+            
+            document.getElementById('export-history-btn-mov').addEventListener('click', () => {
+                const dataToExport = historyData.map(mov => ({
+                    id: mov.id,
+                    timestamp: mov.timestamp,
+                    item_id: mov.itemId,
+                    tipo: mov.tipo,
+                    quantidade: mov.quantidade,
+                    motivo: mov.motivo,
+                    localizacao: mov.location,
+                    fornecedor: mov.supplier || 'N/A', 
+                    user_name: mov.userName,
+                    user_id: mov.userId
+                }));
+                exportToCSV(dataToExport, `historico_movimentacoes_${new Date().toISOString().slice(0, 10)}.csv`);
+            });
+        }
+
+        // --- Renderização do Histórico ---
+        function renderHistoryTable(history) {
+            let tableHTML = `
+                <table class="min-w-full divide-y divide-gray-200 rounded-lg shadow-sm">
+                    <thead class="bg-gray-100">
+                        <tr>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Data</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Usuário</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tipo</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Qtd.</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Local</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fornecedor</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Motivo</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200">
+            `;
+
+            if (history.length === 0) {
+                tableHTML += `<tr><td colspan="8" class="px-4 py-4 text-center text-sm text-gray-500">Nenhuma movimentação registrada.</td></tr>`;
+            } else {
+                history.forEach(mov => {
+                    const item = inventoryItems.find(i => i.id === mov.itemId) || {nome: 'Item Desconhecido'};
+                    const date = new Date(mov.timestamp).toLocaleString('pt-BR');
+                    const tipoClass = mov.tipo === 'entrada' ? 'text-green-600 font-semibold' : 'text-red-600 font-semibold';
+                    const tipoLabel = mov.tipo === 'entrada' ? 'ENTRADA' : 'SAÍDA';
+                    
+                    const moverName = mov.userName || mov.userId.substring(0, 8) + '...'; 
+                    const locationDisplay = mov.location || 'N/A';
+                    const supplierDisplay = mov.supplier || 'N/A'; 
+
+                    tableHTML += `
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">${date}</td>
+                            <td class="px-4 py-3 whitespace-nowrap text-sm font-semibold text-blue-700">${moverName}</td>
+                            <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">${item.nome}</td>
+                            <td class="px-4 py-3 whitespace-nowrap text-sm ${tipoClass}">${tipoLabel}</td>
+                            <td class="px-4 py-3 whitespace-nowrap text-right text-sm text-gray-700">${mov.quantidade}</td>
+                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500 max-w-xs truncate">${locationDisplay}</td>
+                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500 max-w-xs truncate">${supplierDisplay}</td>
+                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500 max-w-xs truncate">${mov.motivo}</td>
+                        </tr>
+                    `;
+                });
+            }
+
+            tableHTML += `</tbody></table>`;
+            return tableHTML;
+        }
+
+        // --- Função principal para registrar a movimentação ---
+        async function handleMovimentacao(e) {
+            e.preventDefault();
+            if (!isAuthReady || !userName) return showModal("Erro", "Por favor, registre seu nome antes de realizar movimentações.");
+
+            const itemId = document.getElementById('itemMov').value;
+            const tipo = document.getElementById('tipoMov').value;
+            const quantidade = parseInt(document.getElementById('quantidadeMov').value, 10);
+            const motivo = document.getElementById('motivoMov').value.trim();
+            const local = document.getElementById('localMov').value; 
+            const supplier = document.getElementById('supplierMov').value; 
+
+            if (!itemId || isNaN(quantidade) || quantidade <= 0 || motivo === "" || local === "") {
+                showModal("Erro", "Por favor, preencha todos os campos e garanta que a quantidade seja positiva e o local informado.");
+                return;
+            }
+            
+            let supplierToRecord = 'N/A';
+            if (tipo === 'entrada') {
+                if (!supplier) {
+                    showModal("Erro", "Para registrar uma Entrada, é obrigatório selecionar o Fornecedor.");
+                    return;
+                }
+                supplierToRecord = supplier;
+            }
+
+            const item = inventoryItems.find(i => i.id === itemId);
+            if (!item) return showModal("Erro", "Item não encontrado no estoque.");
+            
+            let novaQuantidade;
+            if (tipo === 'entrada') {
+                novaQuantidade = item.quantidade + quantidade;
+            } else if (tipo === 'saida') {
+                novaQuantidade = item.quantidade - quantidade;
+                
+                if (novaQuantidade < 0) {
+                    showModal("Erro de Estoque", `A saída de ${quantidade} ${item.unidade} de "${item.nome}" deixaria o estoque negativo. Estoque atual: ${item.quantidade}.`);
+                    return;
+                }
+            } else {
+                return;
+            }
+
+            try {
+                // 1. Atualiza o Estoque
+                const inventoryItemRef = doc(db, getInventoryCollectionPath(), itemId);
+                await updateDoc(inventoryItemRef, {
+                    quantidade: novaQuantidade
+                });
+                
+                // 2. Registra no Histórico
+                const historyRef = collection(db, getHistoryCollectionPath());
+                await addDoc(historyRef, {
+                    itemId: itemId,
+                    tipo: tipo,
+                    quantidade: quantidade,
+                    motivo: motivo,
+                    location: local, 
+                    supplier: supplierToRecord, 
+                    timestamp: new Date().toISOString(),
+                    userId: userId, 
+                    userName: userName 
+                });
+
+                showModal("Sucesso", `${tipo === 'entrada' ? 'Entrada' : 'Saída'} de ${quantidade} ${item.unidade} de "${item.nome}" registrada! Novo estoque: ${novaQuantidade}. Local: ${local}`);
+                
+                const formMov = document.getElementById('form-movimentacao');
+                if (formMov) {
+                    formMov.reset();
+                    document.getElementById('quantidadeMov').value = 1;
+                }
+            } catch (error) {
+                console.error("Erro ao registrar movimentação:", error);
+                showModal("Erro de Transação", "Não foi possível registrar a movimentação. Tente novamente.");
+            }
+        }
+
+        // --- DASHBOARD: Lógica de Gráficos (Canvas e HTML) ---
+
+        function calculateStockStatusSummary() {
+            const thirtyDaysAgo = new Date();
+            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+            
+            const latestMovementMap = historyData.reduce((acc, mov) => {
+                if (!acc[mov.itemId] || new Date(mov.timestamp) > new Date(acc[mov.itemId].timestamp)) {
+                    acc[mov.itemId] = mov.timestamp;
+                }
+                return acc;
+            }, {});
+            
+            let onlyLow = 0;
+            let onlySufficient = 0;
+            let sufficientAndStagnant = 0;
+
+            inventoryItems.forEach(item => {
+                const isLow = item.quantidade < item.quantidadeMinima;
+                const lastMovTimestamp = latestMovementMap[item.id];
+                const lastMovDate = lastMovTimestamp ? new Date(lastMovTimestamp) : new Date(item.createdAt);
+                const isStagnant = lastMovDate < thirtyDaysAgo;
+
+                if (isLow) {
+                    onlyLow++;
+                } 
+                
+                if (isStagnant) {
+                    if (!isLow) {
+                        sufficientAndStagnant++;
+                    }
+                }
+                
+                if (!isLow && !isStagnant) {
+                    onlySufficient++;
+                }
+            });
+
+            return {
+                total: inventoryItems.length,
+                abaixo: onlyLow, 
+                parado: sufficientAndStagnant, 
+                suficiente: onlySufficient, 
+            };
+        }
+
+        function renderStockStatusChart(summary) {
+            const container = document.getElementById('stock-status-chart');
+            if (!container) return;
+            if (summary.total === 0) {
+                 container.innerHTML = `<p class="p-4 text-center text-gray-500">Cadastre materiais para ver a distribuição.</p>`;
+                 return;
+            }
+            
+            const lowTotal = summary.abaixo;
+            const stagnantTotal = summary.parado;
+            const sufficientTotal = summary.suficiente;
+
+            const data = [
+                { label: 'Abaixo do Mínimo', count: lowTotal, color: 'bg-red-500' },
+                { label: 'Parado (Risco)', count: stagnantTotal, color: 'bg-yellow-500' },
+                { label: 'Suficiente', count: sufficientTotal, color: 'bg-green-500' },
+            ];
+
+            let totalDisplay = lowTotal + stagnantTotal + sufficientTotal;
+            if (totalDisplay === 0) {
+                 totalDisplay = summary.total > 0 ? summary.total : 1; 
+            }
+            
+            container.innerHTML = data.map(item => {
+                const percentage = totalDisplay > 0 ? ((item.count / totalDisplay) * 100).toFixed(1) : 0;
+                return `
+                    <div class="mb-4">
+                        <div class="flex justify-between text-sm font-medium text-gray-700">
+                            <span>${item.label} (${item.count} itens)</span>
+                            <span>${percentage}%</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-4 mt-1 overflow-hidden">
+                            <div class="${item.color} h-4 rounded-full" style="width: ${percentage}%;"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function calculateMonthlyMovementData(data, months = 6) {
+            const movementByMonth = {};
+            const today = new Date();
+            today.setHours(0, 0, 0, 0); 
+
+            const monthLabels = [];
+            for (let i = 0; i < months; i++) {
+                const date = new Date(today.getFullYear(), today.getMonth() - i, 1);
+                const label = date.toLocaleString('pt-BR', { month: 'short', year: '2-digit' });
+                const key = `${date.getFullYear()}-${date.getMonth()}`;
+                movementByMonth[key] = { entrada: 0, saida: 0, label: label.toUpperCase() };
+                monthLabels.unshift(key); 
+            }
+            
+            data.forEach(mov => {
+                const movDate = new Date(mov.timestamp);
+                const key = `${movDate.getFullYear()}-${movDate.getMonth()}`;
+
+                if (movementByMonth[key]) {
+                    movementByMonth[key][mov.tipo] += mov.quantidade;
+                }
+            });
+
+            return monthLabels.map(key => movementByMonth[key]);
+        }
+
+        function drawMonthlyMovementChart(data) {
+            const canvas = document.getElementById('chart-movement');
+            if (!canvas) return;
+
+            const ctx = canvas.getContext('2d');
+            
+            const W = canvas.offsetWidth;
+            const H = canvas.offsetHeight;
+            if (W === 0 || H === 0) {
+                console.warn("Canvas com dimensão zero. Gráfico não será desenhado.");
+                return;
+            }
+            
+            canvas.width = W;
+            canvas.height = H;
+
+            ctx.clearRect(0, 0, W, H);
+            
+            if (data.length === 0 || data.every(d => d.entrada === 0 && d.saida === 0)) {
+                ctx.fillStyle = '#6b7280';
+                ctx.font = '16px Inter';
+                ctx.textAlign = 'center';
+                ctx.fillText('Nenhuma movimentação registrada nos últimos 6 meses.', W / 2, H / 2);
+                return;
+            }
+
+            const padding = 40;
+            const chartW = W - 2 * padding;
+            const chartH = H - 2 * padding;
+            const barW = chartW / (data.length * 3); 
+            const maxVal = Math.max(10, ...data.map(d => Math.max(d.entrada, d.saida))) * 1.1; 
+
+            // Eixo Y
+            ctx.beginPath();
+            ctx.moveTo(padding, padding);
+            ctx.lineTo(padding, H - padding);
+            ctx.strokeStyle = '#9ca3af';
+            ctx.stroke();
+
+            // Eixo X
+            ctx.beginPath();
+            ctx.moveTo(padding, H - padding);
+            ctx.lineTo(W - padding, H - padding);
+            ctx.stroke();
+            
+            // Escala Y
+            ctx.fillStyle = '#6b7280';
+            ctx.font = '10px Inter';
+            ctx.textAlign = 'right';
+            ctx.fillText(maxVal.toFixed(0), padding - 5, padding + 5);
+            ctx.fillText('0', padding - 5, H - padding + 5);
+            
+
+            data.forEach((monthData, i) => {
+                const xBase = padding + i * (chartW / data.length) + barW / 2;
+
+                // Barra ENTRADA
+                const hEntrada = (monthData.entrada / maxVal) * chartH;
+                ctx.fillStyle = '#3b82f6'; // blue-500
+                ctx.fillRect(xBase, H - padding - hEntrada, barW, hEntrada);
+                
+                ctx.textAlign = 'center';
+                if(monthData.entrada > 0) ctx.fillText(monthData.entrada.toFixed(0), xBase + barW / 2, H - padding - hEntrada - 5);
+
+
+                // Barra SAÍDA
+                const hSaida = (monthData.saida / maxVal) * chartH;
+                const xSaida = xBase + barW + 5; 
+                ctx.fillStyle = '#ef4444'; // red-500
+                ctx.fillRect(xSaida, H - padding - hSaida, barW, hSaida);
+                
+                ctx.textAlign = 'center';
+                if(monthData.saida > 0) ctx.fillText(monthData.saida.toFixed(0), xSaida + barW / 2, H - padding - hSaida - 5);
+
+                // Rótulo Mês
+                ctx.fillStyle = '#6b7280';
+                ctx.font = '10px Inter';
+                ctx.fillText(monthData.label, xBase + barW, H - padding + 15);
+            });
+            
+            // Legenda
+            ctx.fillStyle = '#3b82f6';
+            ctx.fillRect(W - 120, 10, 10, 10);
+            ctx.fillStyle = '#6b7280';
+            ctx.textAlign = 'left';
+            ctx.fillText('Entrada', W - 105, 18);
+            
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(W - 120, 25, 10, 10);
+            ctx.fillStyle = '#6b7280';
+            ctx.fillText('Saída', W - 105, 33);
+        }
+
+        // --- ABA: DASHBOARD & ANÁLISE ---
+
+        function renderDashboardUI() {
+            const summaryDiv = document.getElementById('dashboard-summary');
+            if (!summaryDiv) return;
+            
+            let totalItems = inventoryItems.length;
+            let totalStock = inventoryItems.reduce((sum, item) => sum + item.quantidade, 0);
+            let lowStockCount = inventoryItems.filter(item => item.quantidade < item.quantidadeMinima).length;
+            
+            summaryDiv.innerHTML = `
+                <div class="p-4 bg-blue-500 text-white rounded-lg shadow-md">
+                    <p class="text-xs uppercase opacity-80">Total de Itens Cadastrados</p>
+                    <p class="text-3xl font-bold">${totalItems}</p>
+                </div>
+                <div class="p-4 bg-gray-700 text-white rounded-lg shadow-md">
+                    <p class="text-xs uppercase opacity-80">Qtd. Total em Estoque</p>
+                    <p class="text-3xl font-bold">${totalStock}</p>
+                </div>
+                <div class="p-4 ${lowStockCount > 0 ? 'bg-red-500' : 'bg-green-500'} text-white rounded-lg shadow-md">
+                    <p class="text-xs uppercase opacity-80">Itens Abaixo do Mínimo</p>
+                    <p class="text-3xl font-bold">${lowStockCount}</p>
+                </div>
+            `;
+
+            const statusSummary = calculateStockStatusSummary();
+            renderStockStatusChart(statusSummary);
+            
+            const monthlyData = calculateMonthlyMovementData(historyData);
+            drawMonthlyMovementChart(monthlyData);
+        }
+
+        // --- CHAT COM IA: Funções de Lógica ---
+
+        function appendMessage(sender, text, isError = false) {
+            const chatWindow = document.getElementById('chat-window');
+            if (!chatWindow) return;
+            const messageContainer = document.createElement('div');
+            const isUser = sender === 'Você';
+            
+            messageContainer.className = `flex ${isUser ? 'justify-end' : 'justify-start'}`;
+            
+            let bubbleClass = isUser 
+                ? 'bg-blue-600 text-white rounded-tr-none' 
+                : (isError ? 'bg-red-100 text-red-800 rounded-tl-none' : 'bg-gray-200 text-gray-800 rounded-tl-none');
+            
+            messageContainer.innerHTML = `
+                <div class="p-3 rounded-xl max-w-xs sm:max-w-md shadow-md ${bubbleClass}">
+                    <p class="text-xs font-semibold ${isUser ? 'hidden' : 'text-blue-800'}">${sender}:</p>
+                    <p class="text-sm">${text.replace(/\n/g, '<br>')}</p>
+                </div>
+            `;
+            
+            chatWindow.appendChild(messageContainer);
+            chatWindow.scrollTop = chatWindow.scrollHeight; 
+        }
+
+        async function handleChatSubmit(e) {
+            e.preventDefault();
+            if (!isAuthReady || !userName) return showModal("Erro", "Por favor, registre seu nome antes de usar o chat.");
+            
+            const chatInput = document.getElementById('chat-input');
+            const query = chatInput.value.trim();
+            if (!query) return;
+
+            appendMessage('Você', query);
+            chatInput.value = '';
+            
+            const sendBtn = document.getElementById('chat-send-btn');
+            sendBtn.disabled = true;
+            chatInput.disabled = true;
+
+            const loaderHtml = `<div class="loader ease-linear rounded-full border-2 border-t-2 border-gray-400 h-5 w-5 mr-2 inline-block"></div> Analisando dados...`;
+            appendMessage('Assistente IA', loaderHtml);
+            const loadingMessage = document.getElementById('chat-window').lastElementChild; 
+
+            let dataSummary = "## Inventário Atual\n";
+            if (inventoryItems.length === 0) {
+                dataSummary += "Nenhum item cadastrado.\n\n";
+            } else {
+                inventoryItems.forEach(item => {
+                    dataSummary += `- Item: ${item.nome} | Qtd Atual: ${item.quantidade} ${item.unidade} | Qtd Mínima: ${item.quantidadeMinima} | ID: ${item.id}\n`;
+                });
+                dataSummary += "\n";
+            }
+
+            dataSummary += "## Histórico de Movimentações (Últimas 50)\n";
+            if (historyData.length === 0) {
+                dataSummary += "Nenhuma movimentação de histórico disponível para análise.\n";
+            } else {
+                historyData.slice(0, 50).forEach(mov => {
+                    const item = inventoryItems.find(i => i.id === mov.itemId) || { nome: 'Item Desconhecido', unidade: 'UN' };
+                    const date = new Date(mov.timestamp).toLocaleDateString('pt-BR');
+                    const supplier = mov.supplier && mov.supplier !== 'N/A' ? ` | Fornecedor: ${mov.supplier}` : ''; 
+                    dataSummary += `- ${mov.tipo.toUpperCase()} de ${mov.quantidade} ${item.unidade} de ${item.nome} em ${date}. Motivo: "${mov.motivo}"${supplier}. Por: ${mov.userName}\n`;
+                });
+            }
+
+            const systemPrompt = "Você é um Consultor de Estoque extremamente útil e analítico. Sua resposta deve ser sempre em Português, amigável e focar em dar conselhos práticos de gestão, utilizando os dados de Inventário e Histórico fornecidos para fundamentar suas respostas. NÃO invente dados que não estão presentes no resumo.";
+            const userQuery = `Minha pergunta de gestão de estoque é: "${query}".\n\n## Dados para Análise:\n${dataSummary}`;
+            const apiKey = ""; // A API Key será injetada pelo ambiente
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+
+            let responseText = "Ocorreu um erro ao processar a requisição da IA. Tente novamente.";
+            let isError = true;
+            const maxRetries = 3;
+
+            for (let attempt = 0; attempt < maxRetries; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429 && attempt < maxRetries - 1) {
+                            const delay = Math.pow(2, attempt) * 1000 + Math.random() * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        }
+                        throw new Error(`Erro de API: ${response.statusText}`);
+                    }
+
+                    const result = await response.json();
+                    responseText = result.candidates?.[0]?.content?.parts?.[0]?.text || "Não foi possível gerar a resposta. Tente novamente.";
+                    isError = false;
+                    break;
+
+                } catch (error) {
+                    console.error(`Tentativa ${attempt + 1} falhou:`, error);
+                }
+            }
+
+            if (loadingMessage) loadingMessage.remove(); 
+            appendMessage('Assistente IA', responseText, isError);
+
+            sendBtn.disabled = false;
+            chatInput.disabled = false;
+            chatInput.focus();
+        }
+
+        // --- Modelos de Previsão Estatística ---
+
+        function calculateNaivePrediction(data, itemNames) {
+            const lastOutputMap = {};
+            data.filter(mov => mov.tipo === 'saida').forEach(mov => {
+                const itemName = itemNames[mov.itemId];
+                if (!lastOutputMap[itemName]) {
+                    lastOutputMap[itemName] = mov.quantidade;
+                }
+            });
+            return lastOutputMap;
+        }
+
+        function calculateMovingAverage(data, itemNames, period = 3) {
+            const itemOutputs = {}; 
+            
+            data.filter(mov => mov.tipo === 'saida')
+                .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)) 
+                .forEach(mov => {
+                    const itemId = mov.itemId;
+                    if (!itemOutputs[itemId]) {
+                        itemOutputs[itemId] = [];
+                    }
+                    itemOutputs[itemId].push(mov.quantidade);
+                });
+            
+            const averages = {};
+            
+            for (const itemId in itemOutputs) {
+                const outputs = itemOutputs[itemId];
+                const itemName = itemNames[itemId];
+
+                if (outputs.length >= period) {
+                    const recentOutputs = outputs.slice(-period);
+                    const sum = recentOutputs.reduce((a, b) => a + b, 0);
+                    averages[itemName] = sum / period;
+                } else if (outputs.length > 0) {
+                    const sum = outputs.reduce((a, b) => a + b, 0);
+                    averages[itemName] = sum / outputs.length;
+                } else {
+                    averages[itemName] = 0;
+                }
+            }
+            return averages;
+        }
+
+
+        // --- ABA PREVISÃO IA ---
+
+        document.querySelector('.tab-button[data-tab="ia-previsao"]').addEventListener('click', async () => {
+             await generateDemandPrediction();
+        });
+
+        async function generateDemandPrediction() {
+            const iaOutputDiv = document.getElementById('ia-output');
+            const iaLoadingDiv = document.getElementById('ia-loading');
+            if (!iaOutputDiv || !iaLoadingDiv) return;
+            
+            iaOutputDiv.classList.add('hidden');
+            iaLoadingDiv.classList.remove('hidden');
+
+            if (historyData.length === 0) {
+                 iaOutputDiv.innerHTML = `<p class="font-semibold text-yellow-800">Aviso:</p><p class="text-yellow-700">Não há dados de movimentação (Entrada/Saída) suficientes para gerar uma previsão de demanda significativa. Registre algumas movimentações e tente novamente.</p>`;
+                 iaLoadingDiv.classList.add('hidden');
+                 iaOutputDiv.classList.remove('hidden');
+                 return;
+            }
+
+            const itemNames = inventoryItems.reduce((acc, item) => {
+                acc[item.id] = item.nome;
+                return acc;
+            }, {});
+            
+            const naivePredictionData = calculateNaivePrediction(historyData, itemNames);
+            let naiveText = "";
+            if (Object.keys(naivePredictionData).length > 0) {
+                naiveText = "<ul class='list-disc pl-5 space-y-1'>";
+                for (const itemName in naivePredictionData) {
+                    naiveText += `<li>**${itemName}:** Previsão de Saída de **${naivePredictionData[itemName].toFixed(0)}** unidades.</li>`;
+                }
+                naiveText += "</ul>";
+            } else {
+                naiveText = "<p class='text-sm text-gray-500'>Dados insuficientes para Previsão Naive (sem saídas registradas).</p>";
+            }
+            
+            const movingAverageData = calculateMovingAverage(historyData, itemNames, 3);
+            let mmText = "";
+            let mmCount = Object.keys(movingAverageData).filter(key => movingAverageData[key] > 0).length;
+            
+            if (mmCount > 0) {
+                mmText = `<ul class='list-disc pl-5 space-y-1'>`;
+                for (const itemName in movingAverageData) {
+                    if (movingAverageData[itemName] > 0) {
+                        mmText += `<li>**${itemName}:** Previsão de Consumo Médio de **${movingAverageData[itemName].toFixed(2)}** unidades.</li>`;
+                    }
+                }
+                mmText += "</ul>";
+            } else {
+                 mmText = "<p class='text-sm text-gray-500'>Dados insuficientes (menos de 3 saídas por item ou nenhuma saída) para Média Móvel.</p>";
+            }
+
+            const relevantHistory = historyData.slice(0, 50); 
+            let salesData = "";
+
+            relevantHistory.forEach(mov => {
+                if (mov.tipo === 'saida') {
+                    const itemName = itemNames[mov.itemId] || 'Item Desconhecido';
+                    const date = new Date(mov.timestamp).toLocaleDateString('pt-BR');
+                    salesData += `- ${itemName}: Saída de ${mov.quantidade} em ${date} por motivo: "${mov.motivo}"\n`;
+                }
+            });
+
+            if (salesData === "") {
+                 iaOutputDiv.innerHTML = `<p class="font-semibold text-yellow-800">Aviso:</p><p class="text-yellow-700">Não há registros de SAÍDA (consumo ou venda) para analisar o histórico.</p>`;
+                 iaLoadingDiv.classList.add('hidden');
+                 iaOutputDiv.classList.remove('hidden');
+                 return;
+            }
+
+            const systemPrompt = "Você é um Analista de Estoque Inteligente no Brasil. Sua função é analisar os dados de saída de estoque (consumo/vendas) e fornecer uma recomendação de previsão de demanda e reabastecimento. A resposta deve ser em Português, amigável, concisa e formatada como um parágrafo principal com recomendações claras em uma lista de bullet points. Não mencione os modelos matemáticos (Naive, Média Móvel), pois eles serão exibidos separadamente.";
+            const userQuery = `Analise o seguinte histórico recente de saídas de estoque (consumo/vendas) e forneça uma previsão de demanda e sugestões de reabastecimento. Dados de Saída (Últimas 50 Movimentações):\n\n${salesData}`;
+            const apiKey = ""; // A API Key será injetada pelo ambiente
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                tools: [{ "google_search": {} }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+
+            const maxRetries = 3;
+            for (let attempt = 0; attempt < maxRetries; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429 && attempt < maxRetries - 1) {
+                            const delay = Math.pow(2, attempt) * 1000 + Math.random() * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        }
+                        throw new Error(`Erro de API: ${response.statusText}`);
+                    }
+
+                    const result = await response.json();
+                    const text = result.candidates?.[0]?.content?.parts?.[0]?.text || "Não foi possível gerar a previsão. Tente novamente.";
+                    
+                    iaLoadingDiv.classList.add('hidden');
+                    iaOutputDiv.innerHTML = `
+                        <h3 class="text-xl font-bold text-blue-700 mb-3">Resultado da Análise de IA (Gemini)</h3>
+                        <div class="prose max-w-none text-gray-700">${text.replace(/\n/g, '<br>')}</div>
+                        
+                        <h3 class="text-xl font-bold text-gray-700 mt-6 mb-3">Modelos de Previsão Matemática</h3>
+                        
+                        <div class="p-4 bg-gray-100 rounded-lg mb-4">
+                            <h4 class="font-semibold text-gray-800">Modelo Naive (Última Observação)</h4>
+                            ${naiveText}
+                        </div>
+                        
+                        <div class="p-4 bg-gray-100 rounded-lg">
+                            <h4 class="font-semibold text-gray-800">Média Móvel (MM - Período 3)</h4>
+                            ${mmText}
+                        </div>
+                    `;
+                    iaOutputDiv.classList.remove('hidden');
+                    return;
+
+                } catch (error) {
+                    console.error(`Tentativa ${attempt + 1} falhou:`, error);
+                    if (attempt === maxRetries - 1) {
+                        iaLoadingDiv.classList.add('hidden');
+                        iaOutputDiv.innerHTML = `<p class="text-red-600 font-semibold">Erro ao comunicar com a IA.</p><p class="text-gray-600">Não foi possível obter a previsão de demanda após várias tentativas. Verifique a conexão ou tente novamente mais tarde.</p>`;
+                        iaOutputDiv.classList.remove('hidden');
+                    }
+                }
+            }
+        }
+    </script>
+</body>
+</html>
